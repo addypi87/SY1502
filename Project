@@ -1,0 +1,717 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Smart Agriculture Monitoring Prototype</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+        }
+        .status-badge, .sensor-card {
+            transition: all 0.3s ease-in-out;
+        }
+        .log-item, .user-prompt {
+            animation: fadeIn 0.5s ease-in-out;
+        }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(-10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .warning-border {
+            border: 2px solid #ef4444; /* red-500 */
+            box-shadow: 0 0 10px rgba(239, 68, 68, 0.5);
+        }
+        .hidden {
+            display: none;
+        }
+        select {
+            -webkit-appearance: none;
+            -moz-appearance: none;
+            appearance: none;
+            background-image: url('data:image/svg+xml;charset=UTF-8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M5.293 7.293a1 1 0 011.414 0L10 10.586l3.293-3.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 010-1.414z" clip-rule="evenodd" /></svg>');
+            background-repeat: no-repeat;
+            background-position: right 0.5rem center;
+            background-size: 1.5em 1.5em;
+            padding-right: 2.5rem;
+        }
+         /* Style for disabled buttons to be more obvious */
+         button:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+    </style>
+</head>
+<body class="bg-gray-100 text-gray-800">
+
+    <!-- User Login Prompt (Modal 1) -->
+    <div id="login-prompt" class="fixed inset-0 bg-gray-900 bg-opacity-75 flex items-center justify-center z-50">
+        <div class="user-prompt bg-white p-8 rounded-lg shadow-2xl text-center w-11/12 max-w-md">
+            <h2 class="text-2xl font-bold mb-4" data-lang="login_title">Account Login</h2>
+            <p class="text-gray-600 mb-6" data-lang="login_desc">Please enter your User ID and Password.</p>
+            
+            <input id="login-user-id-input" type="text" data-lang-placeholder="user_id_placeholder" placeholder="Farm User ID (e.g., PUNE-FARM-007)" class="w-full px-4 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 mb-2 transition-all">
+            <input id="login-password-input" type="password" data-lang-placeholder="password_placeholder" placeholder="Password" class="w-full px-4 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 mb-2 transition-all">
+            
+            <p id="login-auth-error" class="text-red-500 text-sm h-6 mb-2"></p> 
+            
+            <button id="login-btn" class="w-full bg-green-600 text-white font-bold py-3 px-6 rounded-lg hover:bg-green-700 transition-transform transform hover:scale-105 mb-4" data-lang="login">Login</button>
+            
+            <div class="text-gray-600">
+                <span data-lang="no_account">Don't have an account?</span>
+                <button id="show-create-account-btn" class="text-blue-600 hover:underline font-semibold" data-lang="create_one">Create one</button>
+            </div>
+        </div>
+    </div>
+    
+    <!-- Create Account Prompt (Modal 2) - Hidden by default -->
+    <div id="create-account-prompt" class="fixed inset-0 bg-gray-900 bg-opacity-75 flex items-center justify-center z-50 hidden">
+        <div class="user-prompt bg-white p-8 rounded-lg shadow-2xl w-11/12 max-w-md">
+            <h2 class="text-2xl font-bold mb-4" data-lang="create_account_title">Create New Account</h2>
+            <p class="text-gray-600 mb-6" data-lang="create_account_desc">Fill in the details for your new farm account.</p>
+            
+            <input id="create-owner-name-input" type="text" data-lang-placeholder="owner_name_placeholder" placeholder="Owner Name" class="w-full px-4 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 mb-2 transition-all">
+            <input id="create-user-id-input" type="text" data-lang-placeholder="user_id_placeholder" placeholder="Farm User ID (e.r., PUNE-FARM-007)" class="w-full px-4 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 mb-2 transition-all">
+            <input id="create-password-input" type="password" data-lang-placeholder="password_placeholder" placeholder="Password" class="w-full px-4 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 mb-2 transition-all">
+            
+            <p id="create-auth-error" class="text-red-500 text-sm h-6 mb-2"></p> 
+            
+            <button id="create-account-submit-btn" class="w-full bg-blue-600 text-white font-bold py-3 px-6 rounded-lg hover:bg-blue-700 transition-transform transform hover:scale-105 mb-4" data-lang="create_account">Create Account</button>
+            
+            <div class="text-center">
+                <button id="back-to-login-btn" class="text-gray-600 hover:underline" data-lang="back_to_login">Back to Login</button>
+            </div>
+        </div>
+    </div>
+
+
+    <!-- Main Content - Hidden by default -->
+    <div id="main-content" class="container mx-auto p-4 md:p-8 max-w-7xl hidden">
+
+        <!-- Header -->
+        <header class="mb-6">
+            <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center">
+                <div>
+                    <!-- Title is now static and not translated -->
+                    <h1 class="text-3xl md:text-4xl font-bold text-gray-900">Smart Agriculture Monitoring</h1>
+                    <p class="text-gray-600 mt-1" data-lang="subtitle">Prototype for data collection & cloud sync in rural areas.</p>
+                </div>
+                <div class="flex items-center space-x-4 mt-4 sm:mt-0">
+                    <div id="live-time" class="text-lg font-semibold text-gray-700"></div>
+                    <!-- Language Dropdown -->
+                    <select id="language-selector" class="bg-white border border-gray-300 rounded-md py-2 px-3 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-blue-500">
+                        <option value="en">English</option>
+                        <option value="hi">हिन्दी</option>
+                    </select>
+                </div>
+            </div>
+             <!-- Updated Header Bar with Owner Name -->
+             <div class="mt-4 flex flex-col sm:flex-row justify-between items-center bg-white p-3 rounded-lg shadow-sm gap-4">
+                 <div class="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-4">
+                     <p class="text-gray-700 font-semibold"><span data-lang="showing_data_for">User ID:</span> <span id="current-user-id" class="text-blue-600"></span></p>
+                     <p class="text-gray-700 font-semibold"><span data-lang="owner_name">Owner Name:</span> <span id="current-owner-name" class="text-green-600"></span></p>
+                 </div>
+                 <div class="flex items-center space-x-2">
+                     <button id="refresh-btn" class="bg-blue-500 text-white font-semibold py-2 px-4 rounded-lg hover:bg-blue-600" data-lang="refresh_data" disabled>Refresh</button>
+                     <!-- Renamed "change-user-btn" to "logout-btn" for clarity -->
+                     <button id="logout-btn" class="bg-gray-200 text-gray-800 font-semibold py-2 px-4 rounded-lg hover:bg-gray-300" data-lang="logout">Logout</button>
+                 </div>
+            </div>
+        </header>
+
+        <!-- Live Sensor Readings -->
+        <div class="mb-8">
+            <h2 class="text-2xl font-semibold mb-4 text-gray-800" data-lang="live_sensor_data">Latest Sensor Data</h2>
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+                <!-- Temperature Card -->
+                <div id="temp-card" class="sensor-card bg-white p-6 rounded-lg shadow-md">
+                    <div class="flex items-center mb-2">
+                        <svg class="w-10 h-10 text-red-500 mr-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 18h2a1 1 0 001-1v-2a1 1 0 00-1-1h-2a1 1 0 00-1 1v2a1 1 0 001 1zM12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6V8"></path></svg>
+                        <div><p class="text-gray-500" data-lang="temperature">Temperature</p><p id="temp-reading" class="text-3xl font-bold">- °C</p></div>
+                    </div><div id="temp-status" class="text-right text-sm font-semibold"></div>
+                </div>
+                <!-- Humidity Card -->
+                <div id="humidity-card" class="sensor-card bg-white p-6 rounded-lg shadow-md">
+                     <div class="flex items-center mb-2">
+                        <svg class="w-10 h-10 text-blue-500 mr-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M12 13l-4 4h8l-4-4z"></path></svg>
+                        <div><p class="text-gray-500" data-lang="air_humidity">Air Humidity</p><p id="humidity-reading" class="text-3xl font-bold">- %</p></div>
+                    </div><div id="humidity-status" class="text-right text-sm font-semibold"></div>
+                </div>
+                <!-- Soil Moisture Card -->
+                <div id="soil-card" class="sensor-card bg-white p-6 rounded-lg shadow-md">
+                    <div class="flex items-center mb-2">
+                        <svg class="w-10 h-10 text-green-600 mr-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M18.364 5.636l-3.536 3.536m0 5.656l3.536 3.536M9.172 9.172L5.636 5.636m3.536 9.192l-3.536 3.536M21 12a9 9 0 11-18 0 9 9 0 0118 0zm-5 0a4 4 0 11-8 0 4 4 0 018 0z"></path></svg>
+                        <div><p class="text-gray-500" data-lang="soil_moisture">Soil Moisture</p><p id="soil-reading" class="text-3xl font-bold">- %</p></div>
+                    </div><div id="soil-status" class="text-right text-sm font-semibold"></div>
+                </div>
+                <!-- Weather Card -->
+                 <div class="sensor-card bg-white p-6 rounded-lg shadow-md">
+                    <div class="flex items-center mb-2">
+                         <svg class="w-10 h-10 text-yellow-500 mr-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1V10a1 1 0 00-1-1H7a1 1 0 00-1 1v10a1 1 0 001 1h2a1 1 0 001-1v-3a1 1 0 011-1h2a1 1 0 011 1v3a1 1 0 001 1h2a1 1 0 001-1z"></path></svg>
+                        <div><p class="text-gray-500" data-lang="weather">Weather</p><p id="weather-reading" class="text-2xl font-bold">-</p></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Farm Controls -->
+        <div class="mb-8">
+            <h2 class="text-2xl font-semibold mb-4 text-gray-800" data-lang="farm_controls">Farm Controls</h2>
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+                <!-- Water Pump Card -->
+                <div id="pump-card" class="sensor-card bg-white p-6 rounded-lg shadow-md">
+                    <div class="flex items-center mb-2">
+                        <svg class="w-10 h-10 text-blue-500 mr-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zM7 10a1 1 0 11-2 0 1 1 0 012 0zM19 10a1 1 0 11-2 0 1 1 0 012 0zM12 12a2 2 0 100-4 2 2 0 000 4z"></path><path d="M16.32 14.32A4 4 0 0012 16a4 4 0 00-4.32-1.68"></path></svg>
+                        <div>
+                            <p class="text-gray-500" data-lang="water_pump">Water Pump</p>
+                            <p id="pump-status-text" class="text-3xl font-bold" data-lang-off="status_off">OFF</p>
+                        </div>
+                    </div>
+                    <button id="pump-toggle-btn" class="w-full mt-2 font-semibold py-2 px-4 rounded-lg transition-all text-white" disabled>
+                        <span data-lang="turn_on">Turn ON</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- History Log -->
+        <div class="mb-8">
+            <h2 class="text-2xl font-semibold mb-4 text-gray-800" data-lang="history_log">History Log</h2>
+            <div class="bg-white p-4 rounded-lg shadow-md h-96 overflow-y-auto">
+                <div id="history-log" class="space-y-2"></div>
+            </div>
+        </div>
+        
+        <!-- Connectivity Controls & Status -->
+        <div class="bg-white p-4 rounded-lg shadow-md mb-8 flex flex-col md:flex-row justify-between items-center">
+            <div class="flex items-center mb-4 md:mb-0">
+                <span class="font-semibold mr-3" data-lang="system_status">System Status:</span>
+                <span id="status-indicator" class="status-badge text-white font-bold py-2 px-4 rounded-full shadow-lg">CONNECTING...</span>
+            </div>
+            <button id="toggle-connection-btn" class="w-full md:w-auto bg-blue-600 text-white font-semibold py-2 px-5 rounded-lg hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-opacity-50 transition-transform transform hover:scale-105" data-lang="toggle_connection">Toggle Connection</button>
+        </div>
+
+        <!-- Data Sync Logs -->
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-8">
+            <div>
+                <h2 class="text-2xl font-semibold mb-4 text-gray-800" data-lang="local_data">Local Data (Awaiting Sync)</h2>
+                <div class="bg-white p-4 rounded-lg shadow-md h-96 overflow-y-auto">
+                    <div id="local-log" class="space-y-2"></div>
+                </div>
+            </div>
+            <div>
+                <h2 class="text-2xl font-semibold mb-4 text-gray-800" data-lang="cloud_database">Cloud Database (Synced)</h2>
+                <div class="bg-white p-4 rounded-lg shadow-md h-96 overflow-y-auto">
+                    <div id="cloud-log" class="space-y-2"></div>
+                </div>
+            </div>
+        </div>
+
+    </div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            const translations = {
+                en: {
+                    subtitle: "Prototype for data collection & cloud sync in rural areas.",
+                    system_status: "System Status:",
+                    toggle_connection: "Toggle Connection",
+                    live_sensor_data: "Latest Sensor Data",
+                    temperature: "Temperature", air_humidity: "Air Humidity", soil_moisture: "Soil Moisture", weather: "Weather",
+                    local_data: "Local Data (Awaiting Sync)",
+                    cloud_database: "Cloud Database (Synced)",
+                    no_local_data: "No unsynced local data.",
+                    no_synced_data: "No data synced in this session.",
+                    status_normal: "Normal", status_warning: "Warning",
+                    weather_sunny: "Sunny", weather_cloudy: "Cloudy", weather_rainy: "Rainy",
+                    
+                    // Auth Translations
+                    login_title: "Account Login",
+                    login_desc: "Please enter your User ID and Password.",
+                    login: "Login",
+                    no_account: "Don't have an account?",
+                    create_one: "Create one",
+                    create_account_title: "Create New Account",
+                    create_account_desc: "Fill in the details for your new farm account.",
+                    create_account: "Create Account",
+                    back_to_login: "Back to Login",
+                    
+                    user_id_placeholder: "Farm User ID (e.g., PUNE-FARM-007)",
+                    owner_name_placeholder: "Owner Name",
+                    password_placeholder: "Password",
+                    
+                    error_no_user: "User ID not found.",
+                    error_user_exists: "User ID already taken.",
+                    error_empty_id: "User ID cannot be empty.",
+                    error_empty_password: "Password cannot be empty.",
+                    error_incorrect_password: "Incorrect password.",
+                    error_empty_owner_name: "Owner Name cannot be empty.",
+
+                    showing_data_for: "User ID:",
+                    owner_name: "Owner Name:",
+                    logout: "Logout",
+                    refresh_data: "Refresh Data",
+                    history_log: "History Log",
+                    no_history: "No previous data found for this user.",
+                    device_offline: "Device Offline",
+                    device_offline_status: "Offline",
+
+                    // Water Pump Translations
+                    farm_controls: "Farm Controls",
+                    water_pump: "Water Pump",
+                    status_on: "ON",
+                    status_off: "OFF",
+                    turn_on: "Turn ON",
+                    turn_off: "Turn OFF"
+                },
+                hi: {
+                    subtitle: "ग्रामीण क्षेत्रों में डेटा संग्रह और क्लाउड सिंक के लिए प्रोटोटाइप।",
+                    system_status: "सिस्टम स्थिति:",
+                    toggle_connection: "कनेक्शन टॉगल करें",
+                    live_sensor_data: "नवीनतम सेंसर डेटा",
+                    temperature: "तापमान", air_humidity: "वायु आर्द्रता", soil_moisture: "मिट्टी की नमी", weather: "मौसम",
+                    local_data: "स्थानीय डेटा (सिंक की प्रतीक्षा में)",
+                    cloud_database: "क्लाउड डेटाबेस (सिंक किया हुआ)",
+                    no_local_data: "कोई सिंक न किया गया स्थानीय डेटा नहीं।",
+                    no_synced_data: "इस सत्र में कोई डेटा सिंक नहीं हुआ।",
+                    status_normal: "सामान्य", status_warning: "चेतावनी",
+                    weather_sunny: "धूप", weather_cloudy: "बादल", weather_rainy: "बारिश",
+
+                    // Auth Translations
+                    login_title: "अकाउंट लॉगिन",
+                    login_desc: "कृपया अपना यूजर आईडी और पासवर्ड डालें।",
+                    login: "लॉग इन करें",
+                    no_account: "अकाउंट नहीं है?",
+                    create_one: "एक बनाएं",
+                    create_account_title: "नया अकाउंट बनाएं",
+                    create_account_desc: "अपने नए फार्म अकाउंट का विवरण भरें।",
+                    create_account: "अकाउंट बनाएं",
+                    back_to_login: "लॉगिन पर वापस जाएं",
+
+                    user_id_placeholder: "फार्म यूजर आईडी (जैसे, PUNE-FARM-007)",
+                    owner_name_placeholder: "मालिक का नाम",
+                    password_placeholder: "पासवर्ड",
+
+                    error_no_user: "उपयोगकर्ता आईडी नहीं मिली।",
+                    error_user_exists: "उपयोगकर्ता आईडी पहले से मौजूद है।",
+                    error_empty_id: "उपयोगकर्ता आईडी खाली नहीं हो सकती।",
+                    error_empty_password: "पासवर्ड खाली नहीं हो सकता।",
+                    error_incorrect_password: "गलत पासवर्ड।",
+                    error_empty_owner_name: "मालिक का नाम खाली नहीं हो सकता।",
+
+                    showing_data_for: "उपयोगकर्ता आईडी:",
+                    owner_name: "मालिक का नाम:",
+                    logout: "लॉगआउट",
+                    refresh_data: "रीफ्रेश करें",
+                    history_log: "इतिहास लॉग",
+                    no_history: "इस उपयोगकर्ता के लिए कोई पिछला डेटा नहीं मिला।",
+                    device_offline: "डिवाइस ऑफ़लाइन",
+                    device_offline_status: "ऑफ़लाइन",
+
+                    // Water Pump Translations
+                    farm_controls: "फार्म नियंत्रण",
+                    water_pump: "पानी का पंप",
+                    status_on: "चालू",
+                    status_off: "बंद",
+                    turn_on: "चालू करें",
+                    turn_off: "बंद करें"
+                }
+            };
+            
+            // --- UI ELEMENTS ---
+            // Modals
+            const loginPrompt = document.getElementById('login-prompt');
+            const createAccountPrompt = document.getElementById('create-account-prompt');
+            
+            // Login Modal Elements
+            const loginUserIdInput = document.getElementById('login-user-id-input');
+            const loginPasswordInput = document.getElementById('login-password-input');
+            const loginAuthError = document.getElementById('login-auth-error');
+            const loginBtn = document.getElementById('login-btn');
+            const showCreateAccountBtn = document.getElementById('show-create-account-btn');
+            
+            // Create Account Modal Elements
+            const createOwnerNameInput = document.getElementById('create-owner-name-input');
+            const createUserIdInput = document.getElementById('create-user-id-input');
+            const createPasswordInput = document.getElementById('create-password-input');
+            const createAuthError = document.getElementById('create-auth-error');
+            const createAccountSubmitBtn = document.getElementById('create-account-submit-btn');
+            const backToLoginBtn = document.getElementById('back-to-login-btn');
+
+            // Main Content Elements
+            const mainContent = document.getElementById('main-content'), currentUserIdEl = document.getElementById('current-user-id'), currentOwnerNameEl = document.getElementById('current-owner-name'),
+                logoutBtn = document.getElementById('logout-btn');
+            
+            const statusIndicator = document.getElementById('status-indicator'), toggleBtn = document.getElementById('toggle-connection-btn'), liveTime = document.getElementById('live-time');
+            const languageSelector = document.getElementById('language-selector'), refreshBtn = document.getElementById('refresh-btn');
+            const tempCard = document.getElementById('temp-card'), tempReading = document.getElementById('temp-reading'), tempStatus = document.getElementById('temp-status');
+            const humidityCard = document.getElementById('humidity-card'), humidityReading = document.getElementById('humidity-reading'), humidityStatus = document.getElementById('humidity-status');
+            const soilCard = document.getElementById('soil-card'), soilReading = document.getElementById('soil-reading'), soilStatus = document.getElementById('soil-status');
+            const weatherReading = document.getElementById('weather-reading');
+            const localLog = document.getElementById('local-log'), cloudLog = document.getElementById('cloud-log'), historyLog = document.getElementById('history-log');
+
+            // Water Pump UI Elements
+            const pumpCard = document.getElementById('pump-card'), pumpStatusText = document.getElementById('pump-status-text'), pumpToggleBtn = document.getElementById('pump-toggle-btn');
+
+            // --- STATE ---
+            let isOnline = false;
+            let currentLang = localStorage.getItem('agriLang') || 'en';
+            let currentUserId = '';
+            let localData = [];
+            let cloudData = [];
+            let farmHistory = JSON.parse(localStorage.getItem('farmHistory')) || {};
+            let isPumpOn = false; // Water pump state
+            const weatherOptions = ['weather_sunny', 'weather_cloudy', 'weather_rainy'];
+            const thresholds = { temp: { low: 18, high: 35 }, humidity: { low: 50, high: 85 }, soil: { low: 30, high: 70 } };
+            
+            // --- CORE FUNCTIONS ---
+
+            const setLanguage = (lang) => {
+                currentLang = lang;
+                languageSelector.value = lang;
+                localStorage.setItem('agriLang', lang);
+                document.querySelectorAll('[data-lang]').forEach(el => {
+                    const key = el.getAttribute('data-lang');
+                    if (translations[lang][key]) {
+                        el.textContent = translations[lang][key];
+                    }
+                });
+                document.querySelectorAll('[data-lang-placeholder]').forEach(el => {
+                    const key = el.getAttribute('data-lang-placeholder');
+                    if (translations[lang][key]) {
+                        el.placeholder = translations[lang][key];
+                    }
+                });
+                loginAuthError.textContent = '';
+                createAuthError.textContent = '';
+                renderLocalLog();
+                renderCloudLog();
+                renderHistoryLog();
+                // Update UI for offline/online state with new language
+                clearDashboard(true); 
+                updatePumpUI();
+            };
+
+            const toggleConnection = () => { 
+                isOnline = !isOnline; 
+                updateStatusIndicator(); 
+                if (isOnline) {
+                    refreshBtn.disabled = false;
+                    syncToCloud();
+                } else {
+                    refreshBtn.disabled = true;
+                    clearDashboard(true);
+                }
+                updatePumpUI(); // Update pump status on connection change
+            };
+
+            const updateStatusIndicator = () => {
+                statusIndicator.textContent = isOnline ? 'ONLINE' : 'OFFLINE';
+                statusIndicator.classList.toggle('bg-green-500', isOnline);
+                statusIndicator.classList.toggle('bg-red-500', !isOnline);
+            };
+            
+            const generateSensorData = () => {
+                // Only generate data if online
+                if (!isOnline) return; 
+
+                const temp = (Math.random() * 25 + 10).toFixed(1), humidity = (Math.random() * 60 + 35).toFixed(1), soil = (Math.random() * 70 + 10).toFixed(1);
+                const weather = weatherOptions[Math.floor(Math.random() * weatherOptions.length)];
+                const tempStatusVal = (temp < thresholds.temp.low || temp > thresholds.temp.high) ? 'status_warning' : 'status_normal';
+                const humidityStatusVal = (humidity < thresholds.humidity.low || humidity > thresholds.humidity.high) ? 'status_warning' : 'status_normal';
+                const soilStatusVal = (soil < thresholds.soil.low || soil > thresholds.soil.high) ? 'status_warning' : 'status_normal';
+                
+                const newReading = {
+                    id: Date.now(), userId: currentUserId, temp, humidity, soil, weather,
+                    statuses: { temp: tempStatusVal, humidity: humidityStatusVal, soil: soilStatusVal },
+                    timestamp: new Date().toLocaleTimeString()
+                };
+
+                updateDashboardUI(newReading);
+                updateHistory(newReading);
+
+                // Data now only goes to cloud log, as we're only generating when online
+                cloudData.unshift(newReading);
+                renderCloudLog();
+            };
+
+            const updateDashboardUI = (reading) => {
+                tempReading.textContent = ${reading.temp} °C;
+                humidityReading.textContent = ${reading.humidity} %;
+                soilReading.textContent = ${reading.soil} %;
+                weatherReading.textContent = translations[currentLang][reading.weather];
+                updateCardStatus(tempCard, tempStatus, reading.statuses.temp);
+                updateCardStatus(humidityCard, humidityStatus, reading.statuses.humidity);
+                updateCardStatus(soilCard, soilStatus, reading.statuses.soil);
+            };
+
+            const updateCardStatus = (card, statusEl, statusKey) => {
+                statusEl.textContent = translations[currentLang][statusKey];
+                statusEl.classList.toggle('text-red-500', statusKey === 'status_warning');
+                statusEl.classList.toggle('text-green-500', statusKey !== 'status_warning');
+                card.classList.toggle('warning-border', statusKey === 'status_warning');
+            };
+
+            // --- Water Pump Functions ---
+            const updatePumpUI = () => {
+                if (!isOnline) {
+                    pumpStatusText.textContent = translations[currentLang].device_offline_status;
+                    pumpToggleBtn.textContent = translations[currentLang].device_offline_status;
+                    pumpToggleBtn.disabled = true;
+                    pumpToggleBtn.classList.add('bg-gray-400');
+                    pumpToggleBtn.classList.remove('bg-green-600', 'hover:bg-green-700', 'bg-red-600', 'hover:bg-red-700');
+                    pumpStatusText.classList.remove('text-green-600', 'text-red-600');
+                } else {
+                    pumpToggleBtn.disabled = false;
+                    pumpToggleBtn.classList.remove('bg-gray-400');
+                    if (isPumpOn) {
+                        pumpStatusText.textContent = translations[currentLang].status_on;
+                        pumpStatusText.classList.add('text-green-600');
+                        pumpStatusText.classList.remove('text-red-600');
+                        pumpToggleBtn.textContent = translations[currentLang].turn_off;
+                        pumpToggleBtn.classList.add('bg-red-600', 'hover:bg-red-700');
+                        pumpToggleBtn.classList.remove('bg-green-600', 'hover:bg-green-700');
+                    } else {
+                        pumpStatusText.textContent = translations[currentLang].status_off;
+                        pumpStatusText.classList.add('text-red-600');
+                        pumpStatusText.classList.remove('text-green-600');
+                        pumpToggleBtn.textContent = translations[currentLang].turn_on;
+                        pumpToggleBtn.classList.add('bg-green-600', 'hover:bg-green-700');
+                        pumpToggleBtn.classList.remove('bg-red-600', 'hover:bg-red-700');
+                    }
+                }
+            };
+
+            const togglePump = () => {
+                if (!isOnline) return;
+                isPumpOn = !isPumpOn;
+                updatePumpUI();
+                // TODO: Log this action to history
+            };
+            // --- End Water Pump ---
+
+
+            const updateHistory = (reading) => {
+                if (!farmHistory[currentUserId]) {
+                    farmHistory[currentUserId] = { owner: "", password: "", history: [] }; // Safeguard
+                }
+                farmHistory[currentUserId].history.unshift(reading);
+                if (farmHistory[currentUserId].history.length > 50) {
+                    farmHistory[currentUserId].history.pop();
+                }
+                localStorage.setItem('farmHistory', JSON.stringify(farmHistory));
+                renderHistoryLog();
+            };
+            
+            const syncToCloud = () => {
+                if (!isOnline || localData.length === 0) return;
+                console.log(Syncing ${localData.length} records...);
+                setTimeout(() => {
+                    cloudData = [...localData.reverse(), ...cloudData];
+                    localData = [];
+                    renderLocalLog(); renderCloudLog();
+                    console.log('Sync complete!');
+                }, 1500);
+            };
+
+            // --- AUTH LOGIC ---
+            
+            const showLoginModal = () => {
+                mainContent.classList.add('hidden');
+                createAccountPrompt.classList.add('hidden');
+                loginPrompt.classList.remove('hidden');
+                
+                loginUserIdInput.value = '';
+                loginPasswordInput.value = '';
+                loginAuthError.textContent = '';
+                
+                createAuthError.textContent = '';
+                createOwnerNameInput.value = '';
+                createUserIdInput.value = '';
+                createPasswordInput.value = '';
+
+                // Reset state on logout
+                isOnline = false;
+                refreshBtn.disabled = true;
+                clearDashboard(false);
+                updatePumpUI();
+                updateStatusIndicator();
+            };
+
+            const showCreateAccountModal = () => {
+                loginPrompt.classList.add('hidden');
+                createAccountPrompt.classList.remove('hidden');
+                loginAuthError.textContent = '';
+                createAuthError.textContent = '';
+            };
+
+            const handleLogin = () => {
+                const userId = loginUserIdInput.value.trim();
+                const password = loginPasswordInput.value.trim();
+                loginAuthError.textContent = '';
+                
+                if (!userId) { loginAuthError.textContent = translations[currentLang].error_empty_id; return; }
+                if (!password) { loginAuthError.textContent = translations[currentLang].error_empty_password; return; }
+                
+                let userData = farmHistory[userId];
+                
+                if (!userData) { loginAuthError.textContent = translations[currentLang].error_no_user; return; }
+
+                if (userData.password && userData.password !== password) {
+                    loginAuthError.textContent = translations[currentLang].error_incorrect_password;
+                    return;
+                }
+                
+                // Handle legacy users without passwords (simple migration)
+                if (!userData.password) {
+                     farmHistory[userId] = { owner: userData.owner || "", password: password, history: userData.history || [] };
+                     localStorage.setItem('farmHistory', JSON.stringify(farmHistory));
+                     userData = farmHistory[userId];
+                }
+                
+                // Success!
+                proceedToDashboard(userId, userData.owner);
+            };
+
+            const handleCreateAccount = () => {
+                const ownerName = createOwnerNameInput.value.trim();
+                const userId = createUserIdInput.value.trim();
+                const password = createPasswordInput.value.trim();
+                createAuthError.textContent = '';
+                
+                if (!ownerName) { createAuthError.textContent = translations[currentLang].error_empty_owner_name; return; }
+                if (!userId) { createAuthError.textContent = translations[currentLang].error_empty_id; return; }
+                if (!password) { createAuthError.textContent = translations[currentLang].error_empty_password; return; }
+
+                if (farmHistory[userId]) {
+                    createAuthError.textContent = translations[currentLang].error_user_exists;
+                } else {
+                    farmHistory[userId] = { owner: ownerName, password: password, history: [] };
+                    localStorage.setItem('farmHistory', JSON.stringify(farmHistory));
+                    proceedToDashboard(userId, ownerName);
+                }
+            };
+
+            const proceedToDashboard = (userId, ownerName) => {
+                currentUserId = userId;
+                currentUserIdEl.textContent = currentUserId;
+                currentOwnerNameEl.textContent = ownerName || "[NAME : XYZ]";
+
+                localData = []; cloudData = []; isPumpOn = false;
+                renderLocalLog(); renderCloudLog(); renderHistoryLog();
+                
+                // CRITICAL: Start in OFFLINE mode
+                isOnline = false;
+                refreshBtn.disabled = true;
+                updateStatusIndicator();
+                clearDashboard(true); // Show "Device Offline"
+                updatePumpUI(); // Show pump as "Offline"
+
+                loginPrompt.classList.add('hidden');
+                createAccountPrompt.classList.add('hidden');
+                mainContent.classList.remove('hidden');
+            };
+
+            // --- END AUTH LOGIC ---
+
+            const clearDashboard = (showOfflineMsg = false) => {
+                const offlineText = showOfflineMsg ? translations[currentLang].device_offline : "-";
+                const offlineStatus = showOfflineMsg ? translations[currentLang].device_offline_status : "";
+
+                tempReading.textContent = showOfflineMsg ? offlineText : '- °C';
+                humidityReading.textContent = showOfflineMsg ? offlineText : '- %';
+                soilReading.textContent = showOfflineMsg ? offlineText : '- %';
+                weatherReading.textContent = showOfflineMsg ? offlineText : '-';
+                
+                [tempStatus, humidityStatus, soilStatus].forEach(el => el.textContent = offlineStatus);
+                [tempCard, humidityCard, soilCard].forEach(card => card.classList.remove('warning-border'));
+                
+                // Also update pump UI if offline
+                if (showOfflineMsg) {
+                    updatePumpUI();
+                }
+            };
+            
+            const createLogEntry = (data, logType) => {
+                const entry = document.createElement('div');
+                const isHistory = logType === 'history';
+                const bgColor = isHistory ? 'bg-gray-50' : (logType === 'cloud' ? 'bg-green-50' : 'bg-yellow-50');
+
+                const tempColor = data.statuses.temp === 'status_warning' ? 'text-red-500' : 'text-gray-600';
+                const humidityColor = data.statuses.humidity === 'status_warning' ? 'text-red-500' : 'text-gray-600';
+                const soilColor = data.statuses.soil === 'status_warning' ? 'text-red-500' : 'text-gray-600';
+                
+                const tempStatusText = translations[currentLang][data.statuses.temp] || data.statuses.temp;
+                const humidityStatusText = translations[currentLang][data.statuses.humidity] || data.statuses.humidity;
+                const soilStatusText = translations[currentLang][data.statuses.soil] || data.statuses.soil;
+
+                entry.className = log-item p-3 rounded-md text-sm ${bgColor};
+                entry.innerHTML = `
+                    <div class="flex justify-between items-center">
+                        <span class="font-semibold text-gray-700">ID: ${data.id}</span>
+                        <span class="text-xs text-gray-500">${data.timestamp}</span>
+                    </div>
+                    <div class="mt-1">
+                        <span class="${tempColor}">T: <strong>${data.temp}°C</strong> (${tempStatusText})</span> | 
+                        <span class="${humidityColor}">H: <strong>${data.humidity}%</strong> (${humidityStatusText})</span> | 
+                        <span class="${soilColor}">S: <strong>${data.soil}%</strong> (${soilStatusText})</span>
+                    </div>`;
+                return entry;
+            };
+            
+            const renderLocalLog = () => {
+                localLog.innerHTML = '';
+                if (localData.length === 0) localLog.innerHTML = <p class="text-gray-400 text-center p-4" data-lang="no_local_data">${translations[currentLang].no_local_data}</p>;
+                else localData.forEach(data => localLog.appendChild(createLogEntry(data, 'local')));
+            };
+            
+            const renderCloudLog = () => {
+                cloudLog.innerHTML = '';
+                 if (cloudData.length === 0) cloudLog.innerHTML = <p class="text-gray-400 text-center p-4" data-lang="no_synced_data">${translations[currentLang].no_synced_data}</p>;
+                else cloudData.forEach(data => cloudLog.appendChild(createLogEntry(data, 'cloud')));
+            };
+
+            const renderHistoryLog = () => {
+                historyLog.innerHTML = '';
+                const userData = farmHistory[currentUserId] || { owner: "", password: "", history: [] };
+                const userHistory = userData.history || [];
+                
+                if (userHistory.length === 0) {
+                    historyLog.innerHTML = <p class="text-gray-400 text-center p-4" data-lang="no_history">${translations[currentLang].no_history}</p>;
+                } else {
+                    userHistory.forEach(data => historyLog.appendChild(createLogEntry(data, 'history')));
+                }
+            };
+
+            const updateTime = () => {
+                liveTime.textContent = new Date().toLocaleTimeString('en-US');
+            };
+
+            const initializeApp = () => {
+                setLanguage(currentLang);
+                updateTime(); setInterval(updateTime, 1000);
+                
+                // Auth modal buttons
+                showCreateAccountBtn.addEventListener('click', showCreateAccountModal);
+                backToLoginBtn.addEventListener('click', showLoginModal);
+                loginBtn.addEventListener('click', handleLogin);
+                createAccountSubmitBtn.addEventListener('click', handleCreateAccount);
+
+                // Main app buttons
+                toggleBtn.addEventListener('click', toggleConnection);
+                languageSelector.addEventListener('change', (e) => setLanguage(e.target.value));
+                logoutBtn.addEventListener('click', showLoginModal);
+                refreshBtn.addEventListener('click', generateSensorData);
+                pumpToggleBtn.addEventListener('click', togglePump);
+
+                // Start in a logged-out, offline state
+                showLoginModal();
+            };
+
+            initializeApp();
+        });
+    </script>
+</body>
+</html>
